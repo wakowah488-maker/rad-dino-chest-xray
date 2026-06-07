@@ -1,0 +1,43 @@
+# ============================================================
+# 消融实验配置 (run_ablation.py 读取此文件批量跑)
+# 每组实验只关闭一个创新, 用于答辩的柱状图
+# ============================================================
+
+base_config: "configs/default.yaml"
+
+experiments:
+  - name: "baseline"
+    desc: "仅 RAD-DINO 最后层 + LR + BCE"
+    overrides:
+      model.encoder.feature_layers: [12]
+      model.encoder.pooling: "cls"
+      model.vpt.enabled: false
+      model.head.type: "linear"
+      loss.name: "bce"
+      calibration.enabled: false
+
+  - name: "+multilayer_gem"
+    desc: "Innovation 5: 多层 ViT 特征 GeM 融合"
+    overrides:
+      model.vpt.enabled: false
+      loss.name: "bce"
+      calibration.enabled: false
+
+  - name: "+vpt_prompt"
+    desc: "Innovation 3: VPT 可学习提示"
+    overrides:
+      loss.name: "bce"
+      calibration.enabled: false
+
+  - name: "+asymmetric_focal"
+    desc: "Innovation 4: 非对称 Focal Loss"
+    overrides:
+      calibration.enabled: false
+
+  - name: "+conformal"
+    desc: "Innovation 6: Conformal Prediction 校准 (+ECE 评估)"
+    overrides: {}
+
+  - name: "full"
+    desc: "全部创新开启 (与 +conformal 等价, 单独跑确认)"
+    overrides: {}

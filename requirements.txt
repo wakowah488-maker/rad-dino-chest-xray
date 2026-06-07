@@ -1,0 +1,36 @@
+# ============================================================
+# 基于 RAD-DINO 视觉基础模型的胸部 X 光辅助诊断系统
+# Python 3.10+
+# CUDA 11.8 / 12.x  
+# ============================================================
+
+# 深度学习核心
+torch>=2.1.0
+torchvision>=0.16.0
+
+# HuggingFace 生态
+transformers>=4.40.0
+accelerate>=0.30.0
+safetensors>=0.4.0
+
+# 数据/工具
+numpy>=1.24.0
+pandas>=2.0.0
+Pillow>=10.0.0
+scikit-learn>=1.3.0
+scipy>=1.11.0
+pyyaml>=6.0
+tqdm>=4.65.0
+
+# 可解释性
+grad-cam>=1.5.0
+
+# 检索
+faiss-cpu>=1.7.4   # GPU 可换 faiss-gpu
+
+# Web UI
+gradio>=4.20.0
+
+# 可视化
+matplotlib>=3.7.0
+seaborn>=0.13.0

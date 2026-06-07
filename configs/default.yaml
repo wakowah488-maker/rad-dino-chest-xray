@@ -1,0 +1,89 @@
+# ============================================================
+# 默认训练配置 (RAD-DINO 最后 2 层微调 + VPT + GeM + MLP)
+# 适配 NVIDIA RTX 3060 (6G 或 12G), 默认参数偏保守
+# ============================================================
+
+experiment:
+  name: "rad_dino_unfreeze2"
+  output_dir: "outputs"
+  seed: 42
+  log_interval: 20
+
+data:
+  # 已适配实际文件夹布局: datas/  (含 images_001, images_002)
+  data_root: "../datas"
+  image_dir: "../datas"                 # 会递归索引所有子目录的 .png
+  splits_dir: "../datas/splits"         # prepare_data.py 会在此生成 train/val/test.txt
+  features_dir: "../datas/features"     # 离线抽取的特征缓存
+  image_size: 224                        # 显存紧张用 224, 充裕用 518
+  num_workers: 4
+  pin_memory: true
+
+model:
+  # 视觉基础模型
+  encoder:
+    name: "../datas/pretrained/rad-dino"
+    freeze: true                         # 默认全冻结, 再由下面 unfreeze_last_n 打开最后 N 层
+    unfreeze_last_n: 2                   # **核心改动**: 解冻最后 2 层 Transformer + 最终 LayerNorm
+    gradient_checkpointing: true         # 6G 显卡建议开 (12G 可关, 训练快 20%)
+    # 多层特征融合 (Innovation 5)
+    feature_layers: [6, 9, 12]           # 抽取这 3 层的 hidden state
+    pooling: "gem"                       # gem | mean | cls
+    gem_p: 3.0                            # GeM 池化的 p 参数 (可学习)
+
+  # 视觉提示学习 (Innovation 3, VPT-Shallow)
+  vpt:
+    enabled: true
+    num_prompts: 16                       # 16 个 trainable prompt tokens
+    init_std: 0.02
+
+  # 分类头 (Innovation 4)
+  head:
+    type: "mlp"                           # mlp | linear
+    hidden_dim: 512
+    dropout: 0.2
+    num_classes: 14
+
+# 损失 (Innovation 4)
+loss:
+  name: "asymmetric_focal"               # bce | focal | asymmetric_focal
+  gamma_pos: 0                           # 正样本聚焦因子
+  gamma_neg: 4                           # 负样本聚焦因子 (长尾)
+  clip: 0.05                             # 概率裁剪 (论文推荐)
+
+training:
+  # 显存配置: 224×224 + AMP + 梯度检查点
+  #   6G  -> batch_size: 8,  accum_steps: 2  (等效 16)
+  #   12G -> batch_size: 16, accum_steps: 1
+  #   24G -> batch_size: 32, accum_steps: 1
+  batch_size: 16
+  accum_steps: 1                         # 梯度累积步数 (小显存可调大)
+  epochs: 15                             # 解冻 2 层后建议 15-20
+  optimizer: "adamw"
+
+  # **差异化学习率** (核心): backbone 解冻层用小 lr 避免冲掉预训练特征
+  backbone_lr: 1.0e-5                    # RAD-DINO 最后 2 层 + LN
+  head_lr: 1.0e-3                        # VPT + GeM + MLP
+
+  # 兼容旧字段 (run_ablation.py 等可能用到)
+  lr: 1.0e-3
+  weight_decay: 1.0e-4
+  scheduler: "cosine"
+  warmup_epochs: 1
+  grad_clip: 1.0
+  amp: true                              # 混合精度
+
+  # 早停
+  early_stop_patience: 5                 # 连续 5 epoch val_AUC 不提升就停
+
+# 校准 (Innovation 6)
+calibration:
+  enabled: true
+  method: "temperature_scaling"          # temperature_scaling | platt
+  conformal:
+    enabled: true
+    alpha: 0.1                            # 1 - alpha = 90% 覆盖率
+
+evaluation:
+  metrics: ["macro_auroc", "per_class_auroc", "macro_f1", "ece"]
+  threshold: 0.5
